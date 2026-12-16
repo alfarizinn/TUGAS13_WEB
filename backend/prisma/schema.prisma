@@ -1,0 +1,104 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PELAMAR
+  PERUSAHAAN
+}
+
+enum ApplicationStage {
+  BARU
+  REVIEW
+  INTERVIEW
+  DITERIMA
+  DITOLAK
+}
+
+model User {
+  id           Int           @id @default(autoincrement())
+  name         String
+  username     String?       @unique
+  email        String        @unique
+  password     String
+  role         Role          @default(PELAMAR)
+  phone        String?
+  bio          String?       @db.Text
+  linkedin     String?
+  resumeName   String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  company      Company?
+  applications Application[]
+
+  @@map("users")
+}
+
+model Company {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  industry    String?
+  location    String?
+  website     String?
+  logo        String?  @default("/assets/logo.png")
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  jobs        Job[]
+
+  @@map("companies")
+}
+
+model Job {
+  id            Int           @id @default(autoincrement())
+  title         String
+  company       String
+  logo          String?       @default("/assets/logo.png")
+  location      String
+  categoryKey   String
+  categoryLabel String?
+  type          String        @default("Full-time")
+  salary        String
+  description   String?       @db.Text
+  applicants    String?       @default("0 Pelamar")
+  deadline      String?
+  isClosed      Boolean       @default(false)
+  companyId     Int?
+  companyRef    Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  applications  Application[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@map("jobs")
+}
+
+model Application {
+  id             Int              @id @default(autoincrement())
+  jobId          Int
+  job            Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  userId         Int
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  candidateName  String
+  candidateEmail String
+  candidatePhone String?
+  resumeName     String?
+  coverLetter    String?          @db.Text
+  portfolioUrl   String?
+  expectedSalary String?
+  stage          ApplicationStage @default(BARU)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([jobId, userId])
+  @@map("applications")
+}
