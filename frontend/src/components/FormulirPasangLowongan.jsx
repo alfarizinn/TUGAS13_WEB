@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { parseJobWithAiApi } from '../utils/aiApi';
 
 function getStepCircleClass(currentStep, stepNumber) {
   if (currentStep === stepNumber) {
@@ -27,6 +28,104 @@ export default function FormulirPasangLowongan({ companyProfile = {}, onTambahLo
   const [newSkillInput, setNewSkillInput] = useState('');
   const [newJobSkills, setNewJobSkills] = useState(['React.js', 'TypeScript', 'Tailwind CSS', 'REST API']);
   const [formError, setFormError] = useState('');
+
+  // State khusus AI Auto-Fill (Human-in-the-loop)
+  const [aiInput, setAiInput] = useState('');
+  const [isAiLoading, setIsAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [aiWarning, setAiWarning] = useState('');
+  const [aiSuccess, setAiSuccess] = useState('');
+
+  const handleAiAutofill = async () => {
+    setAiError('');
+    setAiWarning('');
+    setAiSuccess('');
+
+    if (!aiInput.trim()) {
+      setAiError('Masukkan teks deskripsi lowongan terlebih dahulu.');
+      return;
+    }
+
+    setIsAiLoading(true);
+    try {
+      const result = await parseJobWithAiApi(aiInput.trim());
+      const draft = result?.draft || {};
+
+      let filledCount = 0;
+
+      if (draft.title) {
+        setNewJobTitle(draft.title);
+        filledCount += 1;
+      }
+      if (draft.department) {
+        setNewJobDept(draft.department);
+        filledCount += 1;
+      }
+      if (draft.type) {
+        setNewJobType(draft.type);
+        filledCount += 1;
+      }
+      if (draft.workPolicy) {
+        setNewJobPolicy(draft.workPolicy);
+        filledCount += 1;
+      }
+      if (draft.location) {
+        setNewJobLocation(draft.location);
+        filledCount += 1;
+      }
+      if (draft.experienceLevel) {
+        setNewJobExp(draft.experienceLevel);
+        filledCount += 1;
+      }
+      if (draft.minSalary !== null && draft.minSalary !== undefined) {
+        setNewJobMinSalary(String(draft.minSalary));
+        filledCount += 1;
+      }
+      if (draft.maxSalary !== null && draft.maxSalary !== undefined) {
+        setNewJobMaxSalary(String(draft.maxSalary));
+        filledCount += 1;
+      }
+      if (draft.deadline) {
+        setNewJobDeadline(draft.deadline);
+        filledCount += 1;
+      }
+      if (draft.description) {
+        setNewJobDesc(draft.description);
+        filledCount += 1;
+      }
+      if (draft.qualifications) {
+        setNewJobQual(draft.qualifications);
+        filledCount += 1;
+      }
+      if (Array.isArray(draft.skills) && draft.skills.length > 0) {
+        setNewJobSkills(draft.skills);
+        filledCount += 1;
+      }
+      if (filledCount > 0 && typeof draft.showSalary === 'boolean') {
+        setNewJobShowSalary(draft.showSalary);
+      }
+
+      if (result?.warning) {
+        setAiWarning(result.warning);
+      } else if (filledCount === 0) {
+        setAiWarning(
+          'Tidak ada data lowongan valid yang bisa diekstrak dari teks tersebut. Silakan periksa input atau isi formulir secara manual.'
+        );
+      } else {
+        setAiSuccess(
+          `Berhasil mengisi ${filledCount} kolom sebagai draf. Silakan periksa dan edit kembali sebelum menekan tombol Publikasikan Lowongan Sekarang.`
+        );
+        setCreateStep(1);
+      }
+    } catch (err) {
+      setAiError(
+        err?.message ||
+          'Gagal terhubung ke layanan AI. Silakan coba lagi atau isi formulir secara manual.'
+      );
+    } finally {
+      setIsAiLoading(false);
+    }
+  };
 
   const handleAddSkill = (e) => {
     e.preventDefault();
@@ -95,6 +194,10 @@ export default function FormulirPasangLowongan({ companyProfile = {}, onTambahLo
     setNewJobTitle('');
     setNewJobDesc('');
     setNewJobQual('');
+    setAiInput('');
+    setAiError('');
+    setAiWarning('');
+    setAiSuccess('');
   };
 
   return (
@@ -138,6 +241,80 @@ export default function FormulirPasangLowongan({ companyProfile = {}, onTambahLo
               </span>
             </button>
           ))}
+        </div>
+      </div>
+
+      {/* Kotak AI Auto-Fill (Draf Human-in-the-loop) */}
+      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#99F6E4] shadow-sm space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#CCFBF1] text-[#16B3A3] flex items-center justify-center shrink-0">
+            <i className="fa-solid fa-wand-magic-sparkles text-sm"></i>
+          </div>
+          <div>
+            <h3 className="text-sm sm:text-base font-bold text-[#00193F]">
+              Isi Otomatis dengan AI (Draf)
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Tempel teks bebas lowongan kerja di bawah ini. Hasil AI hanya mengisi draf formulir dan tidak langsung disimpan sebelum Anda menekan tombol publikasi.
+            </p>
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="input-ai-draft" className="sr-only">
+            Teks bebas lowongan kerja untuk AI Auto-Fill
+          </label>
+          <textarea
+            id="input-ai-draft"
+            rows="3"
+            value={aiInput}
+            onChange={(e) => setAiInput(e.target.value)}
+            disabled={isAiLoading}
+            placeholder="Contoh: Dicari Backend Developer Full-time Hybrid di Bandung, gaji 12-18 juta, pengalaman 2-4 tahun, kuasai NestJS, PostgreSQL, Docker. Deadline 2027-01-31..."
+            className="w-full px-4 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#16B3A3]/20 focus:border-[#16B3A3] leading-relaxed disabled:bg-slate-50"
+          ></textarea>
+        </div>
+
+        {aiError && (
+          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
+            <i className="fa-solid fa-circle-exclamation text-rose-500 mt-0.5"></i>
+            <span>{aiError}</span>
+          </div>
+        )}
+
+        {aiWarning && (
+          <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-start gap-2">
+            <i className="fa-solid fa-triangle-exclamation text-amber-500 mt-0.5"></i>
+            <span>{aiWarning}</span>
+          </div>
+        )}
+
+        {aiSuccess && (
+          <div className="p-3.5 rounded-2xl bg-[#CCFBF1]/60 border border-[#99F6E4] text-[#00193F] text-xs font-semibold flex items-start gap-2">
+            <i className="fa-solid fa-circle-check text-[#16B3A3] mt-0.5"></i>
+            <span>{aiSuccess}</span>
+          </div>
+        )}
+
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={handleAiAutofill}
+            disabled={isAiLoading}
+            className="px-5 py-2.5 rounded-xl bg-[#00193F] disabled:opacity-60 hover:bg-[#002D6B] text-white font-bold text-xs sm:text-sm shadow-sm transition-colors flex items-center gap-2 cursor-pointer"
+          >
+            {isAiLoading ? (
+              <>
+                <i className="fa-solid fa-spinner fa-spin text-xs"></i>
+                <span>Memproses dengan AI...</span>
+              </>
+            ) : (
+              <>
+                <i className="fa-solid fa-wand-magic-sparkles text-xs"></i>
+                <span>AI Auto-Fill Draf</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
@@ -560,4 +737,3 @@ export default function FormulirPasangLowongan({ companyProfile = {}, onTambahLo
     </div>
   );
 }
-
