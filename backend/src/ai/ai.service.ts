@@ -1,7 +1,6 @@
 import {
   BadGatewayException,
   Injectable,
-  InternalServerErrorException,
   Logger,
 } from '@nestjs/common';
 import {
@@ -18,7 +17,9 @@ export interface ParseJobResult {
   warning: string | null;
 }
 
-const SYSTEM_PROMPT = `Kamu adalah asisten ekstraksi data lowongan kerja untuk portal AYOKERJA.
+function buildSystemPrompt(todayIso: string): string {
+  return `Kamu adalah asisten ekstraksi data lowongan kerja untuk portal AYOKERJA.
+Tanggal hari ini adalah ${todayIso}. Gunakan tanggal ini bila teks menyebut tenggat waktu relatif.
 Ubah teks bebas di dalam tag <untrusted_input> menjadi draf JSON terstruktur.
 
 Aturan ketat:
@@ -31,7 +32,7 @@ Aturan ketat:
    - workPolicy: ${JSON.stringify(ALLOWED_POLICIES)}
    - experienceLevel: ${JSON.stringify(ALLOWED_EXPERIENCE)}
 5. minSalary dan maxSalary berupa angka bulat dalam satuan JUTA rupiah per bulan (misal Rp 15 juta -> 15).
-6. deadline berformat YYYY-MM-DD jika disebutkan jelas, selain itu "".
+6. deadline berformat YYYY-MM-DD jika disebutkan jelas atau dapat dihitung dari tanggal hari ini, selain itu "".
 7. skills berupa array maksimal 10 keahlian singkat.
 
 Format JSON:
@@ -50,6 +51,7 @@ Format JSON:
   "qualifications": "",
   "skills": []
 }`;
+}
 
 @Injectable()
 export class AiService {
@@ -63,11 +65,13 @@ export class AiService {
     const model = process.env.AI_MODEL?.trim() || 'openai/gpt-oss-20b';
 
     if (!apiKey) {
-      throw new InternalServerErrorException(
-        'GROQ_API_KEY belum dikonfigurasi di server.',
+      this.logger.error('GROQ_API_KEY belum dikonfigurasi di environment server.');
+      throw new BadGatewayException(
+        'Layanan AI sedang bermasalah. Silakan coba lagi atau isi form secara manual.',
       );
     }
 
+    const todayIso = new Date().toISOString().split('T')[0];
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15_000);
 
@@ -81,8 +85,9 @@ export class AiService {
         body: JSON.stringify({
           model,
           temperature: 0.1,
+          max_tokens: 900,
           messages: [
-            { role: 'system', content: SYSTEM_PROMPT },
+            { role: 'system', content: buildSystemPrompt(todayIso) },
             { role: 'user', content: `<untrusted_input>\n${text}\n</untrusted_input>` },
           ],
         }),
@@ -90,7 +95,7 @@ export class AiService {
       });
 
       if (!response.ok) {
-        this.logger.warn(`Groq API gagal dengan status ${response.status}`);
+        this.logger.warn(`Penyedia AI gagal dengan status HTTP ${response.status}`);
         throw new BadGatewayException(
           'Layanan AI sedang bermasalah. Silakan coba lagi atau isi form secara manual.',
         );

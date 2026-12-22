@@ -15,6 +15,7 @@ import { ApplicationsModule } from './applications/applications.module.js';
     CompaniesModule,
     JobsModule,
     ApplicationsModule,
+    AiModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -11,6 +11,7 @@ describe('AuthService', () => {
   let prismaMock: {
     user: {
       findUnique: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
     };
     $transaction: ReturnType<typeof vi.fn>;
   };
